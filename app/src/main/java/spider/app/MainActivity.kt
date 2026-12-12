@@ -9,8 +9,11 @@ import android.graphics.PixelFormat
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.provider.Settings
+import android.util.Base64
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -25,6 +28,25 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationCompat
 
 class MainActivity : AppCompatActivity() {
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 888 && resultCode == RESULT_OK && data?.data != null) {
+            val uri = data.data!!
+            Toast.makeText(this, "Загружаю 3D-паука...", Toast.LENGTH_SHORT).show()
+            Thread {
+                try {
+                    val bytes = contentResolver.openInputStream(uri)?.readBytes()
+                    if (bytes != null) {
+                        val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+                        SpiderService.sendJS("window.loadBase64Glb && window.loadBase64Glb('$b64')")
+                    }
+                } catch (e: Exception) {}
+            }.start()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -64,15 +86,30 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { stopService(Intent(this@MainActivity, SpiderService::class.java)) }
         }
 
+        val btnGlb = Button(this).apply {
+            text = "Загрузить своего паука (.glb)"
+            textSize = 14f
+            setOnClickListener {
+                if (SpiderService.instance == null) {
+                    Toast.makeText(this@MainActivity, "Сначала выпусти паука на экран!", Toast.LENGTH_SHORT).show()
+                } else {
+                    val i = Intent(Intent.ACTION_GET_CONTENT).apply { type = "*/*" }
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(Intent.createChooser(i, "Выбери .glb файл"), 888)
+                }
+            }
+        }
+
         val btnTheme = Button(this).apply {
             text = "Сменить окрас паука"
             textSize = 13f
-            setOnClickListener { SpiderService.instance?.nextTheme() }
+            setOnClickListener { SpiderService.sendJS("window.nextTheme && window.nextTheme()") }
         }
 
         layout.addView(title)
         layout.addView(btnStart)
         layout.addView(btnStop)
+        layout.addView(btnGlb)
         layout.addView(btnTheme)
         setContentView(layout)
     }
@@ -93,14 +130,16 @@ class SpiderService : Service() {
     private lateinit var wm: WindowManager
     private lateinit var web: WebView
     private lateinit var touchSensor: View
+    val mainHandler = Handler(Looper.getMainLooper())
 
     companion object {
         var instance: SpiderService? = null
-    }
-
-    fun nextTheme() {
-        if (::web.isInitialized) {
-            web.evaluateJavascript("window.nextTheme && window.nextTheme()", null)
+        fun sendJS(js: String) {
+            instance?.mainHandler?.post {
+                if (instance != null && instance!!::web.isInitialized) {
+                    instance!!.web.evaluateJavascript(js, null)
+                }
+            }
         }
     }
 
