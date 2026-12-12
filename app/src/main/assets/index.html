@@ -8,11 +8,8 @@
     html, body { width: 100%; height: 100%; overflow: hidden; background: transparent !important; }
     canvas { display: block; width: 100%; height: 100%; }
   </style>
-  <script>
-    const cdn = atob('aHR0cHM6Ly9jZG4uanNkZWxpdnIubmV0L25wbS90aHJlZUAwLjE0Ni4w');
-    document.write('<scr'+'ipt src="' + cdn + '/build/three.min.js"></scr'+'ipt>');
-    document.write('<scr'+'ipt src="' + cdn + '/examples/js/loaders/GLTFLoader.js"></scr'+'ipt>');
-  </script>
+  <script src="three.min.js"></script>
+  <script src="GLTFLoader.js"></script>
 </head>
 <body>
   <script>
@@ -61,7 +58,7 @@
       shadowPlane.position.z = 0;
       shadowPlane.receiveShadow = true;
       scene.add(shadowPlane);
-const themes = [
+      const themes = [
         { body: 0x1a1412, fur: 0x4a2e1b, eyes: 0xff1133 },
         { body: 0x0d0d12, fur: 0x1f2430, eyes: 0x00ff88 },
         { body: 0x2b1d14, fur: 0xc86428, eyes: 0xffaa00 }
