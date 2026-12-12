@@ -14,13 +14,19 @@
   <script>
     const canvas = document.getElementById('c');
     const ctx = canvas.getContext('2d');
-    let W = canvas.width = window.innerWidth;
-    let H = canvas.height = window.innerHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let W = window.innerWidth;
+    let H = window.innerHeight;
 
-    window.addEventListener('resize', () => {
-      W = canvas.width = window.innerWidth;
-      H = canvas.height = window.innerHeight;
-    });
+    function resize() {
+      W = window.innerWidth;
+      H = window.innerHeight;
+      canvas.width = W * dpr;
+      canvas.height = H * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    resize();
+    window.addEventListener('resize', resize);
 
     const themes = [
       { main: '#00ff88', glow: 'rgba(0, 255, 136, 0.7)', web: 'rgba(0, 255, 136, 0.25)' },
@@ -32,22 +38,22 @@
 
     const spider = {
       x: W * 0.5,
-      y: H * 0.4,
+      y: H * 0.45,
       vx: 0,
       vy: 0,
       angle: -Math.PI / 2,
       targetX: W * 0.5,
-      targetY: H * 0.4,
+      targetY: H * 0.45,
       huntTimer: 0,
-      idleTimer: 0,
+      idleTimer: 1.0,
       webAnchor: null
     };
 
     const legs = [];
     const legAngles = [-0.45, -0.95, -1.55, -2.15, 0.45, 0.95, 1.55, 2.15];
-    const legReach = new Array(8).fill(52);
-    legReach[0] = 58; legReach[4] = 58;
-    legReach[3] = 56; legReach[7] = 56;
+    const legReach = new Array(8).fill(48);
+    legReach[0] = 54; legReach[4] = 54;
+    legReach[3] = 52; legReach[7] = 52;
 
     for (let i = 0; i < 8; i++) {
       const a = spider.angle + legAngles[i];
@@ -63,43 +69,52 @@
       });
     }
 
+    function clampX(val) { return Math.max(65, Math.min(W - 65, val)); }
+    function clampY(val) { return Math.max(110, Math.min(H - 130, val)); }
+
     window.onScreenTap = (tx, ty) => {
-      const dist = Math.hypot(tx - spider.x, ty - spider.y);
-      if (dist < 70) {
+      if (tx <= 5 && ty <= 5) return;
+      const safeX = clampX(tx);
+      const safeY = clampY(ty);
+      const dist = Math.hypot(safeX - spider.x, safeY - spider.y);
+
+      if (dist < 65) {
         spider.webAnchor = { x: spider.x, y: spider.y };
-        const away = Math.atan2(spider.y - ty, spider.x - tx);
-        spider.targetX = Math.max(60, Math.min(W - 60, spider.x + Math.cos(away) * 240));
-        spider.targetY = Math.max(100, Math.min(H - 100, spider.y + Math.sin(away) * 240));
-        spider.huntTimer = 90;
+        const away = Math.atan2(spider.y - safeY, spider.x - safeX) + (Math.random() - 0.5);
+        spider.targetX = clampX(spider.x + Math.cos(away) * 220);
+        spider.targetY = clampY(spider.y + Math.sin(away) * 220);
+        spider.huntTimer = 1.5;
       } else {
-        spider.targetX = tx;
-        spider.targetY = ty;
-        spider.huntTimer = 180;
-        if (Math.random() < 0.35) spider.webAnchor = { x: spider.x, y: spider.y };
+        const approachAngle = Math.atan2(safeY - spider.y, safeX - spider.x);
+        spider.targetX = clampX(safeX - Math.cos(approachAngle) * 35);
+        spider.targetY = clampY(safeY - Math.sin(approachAngle) * 35);
+        spider.huntTimer = 2.3;
+        if (Math.random() < 0.3) spider.webAnchor = { x: spider.x, y: spider.y };
       }
     };
 
     function drawAsciiLine(x1, y1, x2, y2, chars, stepPx) {
       const dx = x2 - x1, dy = y2 - y1;
       const dist = Math.hypot(dx, dy);
-      const count = Math.max(1, Math.floor(dist / stepPx));
+      const count = Math.max(1, Math.min(12, Math.floor(dist / stepPx)));
       for (let i = 0; i <= count; i++) {
         const t = i / count;
-        const px = x1 + dx * t;
-        const py = y1 + dy * t;
-        ctx.fillText(chars[i % chars.length], px, py);
+        ctx.fillText(chars[i % chars.length], x1 + dx * t, y1 + dy * t);
       }
     }
 
-    function update() {
+    function update(dt) {
+      // Нормализуем шаг под 60 базовых единиц в секунду, но рендерим на всех 120+ FPS
+      const scale = dt * 60;
+
       if (spider.huntTimer > 0) {
-        spider.huntTimer--;
+        spider.huntTimer -= dt;
       } else {
-        spider.idleTimer--;
+        spider.idleTimer -= dt;
         if (spider.idleTimer <= 0) {
-          spider.targetX = 60 + Math.random() * (W - 120);
-          spider.targetY = 120 + Math.random() * (H - 240);
-          spider.idleTimer = 120 + Math.random() * 180;
+          spider.targetX = clampX(70 + Math.random() * (W - 140));
+          spider.targetY = clampY(120 + Math.random() * (H - 250));
+          spider.idleTimer = 1.8 + Math.random() * 2.5;
           spider.webAnchor = null;
         }
       }
@@ -108,40 +123,51 @@
       const dy = spider.targetY - spider.y;
       const dist = Math.hypot(dx, dy);
 
-      if (dist > 8) {
+      if (dist > 14) {
         const desiredAngle = Math.atan2(dy, dx);
         let diff = desiredAngle - spider.angle;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
-        spider.angle += diff * 0.12;
+        spider.angle += diff * Math.min(1, 0.14 * scale);
 
-        const speed = spider.huntTimer > 0 ? Math.min(dist * 0.08, 6.5) : Math.min(dist * 0.03, 2.2);
+        const speed = spider.huntTimer > 0 ? Math.min(dist * 0.08, 6.0) : Math.min(dist * 0.035, 2.4);
         spider.vx = Math.cos(spider.angle) * speed;
         spider.vy = Math.sin(spider.angle) * speed;
       } else {
-        spider.vx *= 0.8;
-        spider.vy *= 0.8;
+        spider.vx *= Math.pow(0.7, scale);
+        spider.vy *= Math.pow(0.7, scale);
+        if (Math.hypot(spider.vx, spider.vy) < 0.1) {
+          spider.vx = 0;
+          spider.vy = 0;
+        }
       }
 
-      spider.x += spider.vx;
-      spider.y += spider.vy;
+      spider.x = clampX(spider.x + spider.vx * scale);
+      spider.y = clampY(spider.y + spider.vy * scale);
 
       const movingCount = legs.filter(l => l.stepProgress < 1).length;
       for (let i = 0; i < 8; i++) {
         const leg = legs[i];
         const idealAngle = spider.angle + leg.baseAngle;
-        const idealX = spider.x + Math.cos(idealAngle) * leg.reach + spider.vx * 5;
-        const idealY = spider.y + Math.sin(idealAngle) * leg.reach + spider.vy * 5;
+        const idealX = spider.x + Math.cos(idealAngle) * leg.reach + spider.vx * 4;
+        const idealY = spider.y + Math.sin(idealAngle) * leg.reach + spider.vy * 4;
+
+        const maxStretch = leg.reach * 1.45;
+        if (Math.hypot(leg.footX - spider.x, leg.footY - spider.y) > maxStretch) {
+          leg.footX = idealX;
+          leg.footY = idealY;
+          leg.stepProgress = 1;
+        }
 
         if (leg.stepProgress < 1) {
-          leg.stepProgress = Math.min(1, leg.stepProgress + 0.18);
+          leg.stepProgress = Math.min(1, leg.stepProgress + 0.22 * scale);
           const ease = 1 - Math.pow(1 - leg.stepProgress, 3);
           leg.footX = leg.stepStartX + (leg.stepTargetX - leg.stepStartX) * ease;
           leg.footY = leg.stepStartY + (leg.stepTargetY - leg.stepStartY) * ease;
         } else {
           const footDist = Math.hypot(idealX - leg.footX, idealY - leg.footY);
-          const neighborBusy = legs[(i + 1) % 8].stepProgress < 0.6 || legs[(i + 7) % 8].stepProgress < 0.6;
-          if (footDist > 26 && movingCount < 3 && !neighborBusy) {
+          const neighborBusy = legs[(i + 1) % 8].stepProgress < 0.55 || legs[(i + 7) % 8].stepProgress < 0.55;
+          if (footDist > 22 && movingCount < 3 && !neighborBusy) {
             leg.stepStartX = leg.footX;
             leg.stepStartY = leg.footY;
             leg.stepTargetX = idealX;
@@ -174,8 +200,8 @@
         const midY = (spider.y + leg.footY) * 0.5;
         const perpAngle = Math.atan2(leg.footY - spider.y, leg.footX - spider.x) + (leg.side * Math.PI * 0.45);
         const lift = leg.stepProgress < 1 ? Math.sin(leg.stepProgress * Math.PI) * 14 : 0;
-        const kneeX = midX + Math.cos(perpAngle) * 16;
-        const kneeY = midY + Math.sin(perpAngle) * 16 - lift;
+        const kneeX = midX + Math.cos(perpAngle) * 15;
+        const kneeY = midY + Math.sin(perpAngle) * 15 - lift;
 
         drawAsciiLine(spider.x, spider.y, kneeX, kneeY, ['#', '=', '+'], 7);
         drawAsciiLine(kneeX, kneeY, leg.footX, leg.footY, ['+', '-', '.', '*'], 7);
@@ -197,12 +223,15 @@
       ctx.shadowBlur = 0;
     }
 
-    function loop() {
-      update();
+    let lastTime = performance.now();
+    function loop(now) {
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+      update(dt);
       draw();
       requestAnimationFrame(loop);
     }
-    loop();
+    requestAnimationFrame(loop);
   </script>
 </body>
 </html>
