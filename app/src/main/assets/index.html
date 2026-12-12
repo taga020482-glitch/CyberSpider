@@ -23,9 +23,9 @@
     });
 
     const themes = [
-      { main: '#00ff88', glow: 'rgba(0, 255, 136, 0.6)', web: 'rgba(0, 255, 136, 0.22)' },
-      { main: '#ffffff', glow: 'rgba(255, 255, 255, 0.65)', web: 'rgba(255, 255, 255, 0.22)' },
-      { main: '#ff2a55', glow: 'rgba(255, 42, 85, 0.65)', web: 'rgba(255, 42, 85, 0.22)' }
+      { main: '#00ff88', glow: 'rgba(0, 255, 136, 0.7)', web: 'rgba(0, 255, 136, 0.25)' },
+      { main: '#ffffff', glow: 'rgba(255, 255, 255, 0.75)', web: 'rgba(255, 255, 255, 0.25)' },
+      { main: '#ff2a55', glow: 'rgba(255, 42, 85, 0.75)', web: 'rgba(255, 42, 85, 0.25)' }
     ];
     let themeIdx = 0;
     window.nextTheme = () => { themeIdx = (themeIdx + 1) % themes.length; };
@@ -45,7 +45,9 @@
 
     const legs = [];
     const legAngles = [-0.45, -0.95, -1.55, -2.15, 0.45, 0.95, 1.55, 2.15];
-    const legReach =;
+    const legReach = new Array(8).fill(52);
+    legReach[0] = 58; legReach[4] = 58;
+    legReach[3] = 56; legReach[7] = 56;
 
     for (let i = 0; i < 8; i++) {
       const a = spider.angle + legAngles[i];
@@ -64,14 +66,12 @@
     window.onScreenTap = (tx, ty) => {
       const dist = Math.hypot(tx - spider.x, ty - spider.y);
       if (dist < 70) {
-        // Если тапнули прямо по пауку — отпрыгивает в сторону на паутине!
         spider.webAnchor = { x: spider.x, y: spider.y };
         const away = Math.atan2(spider.y - ty, spider.x - tx);
         spider.targetX = Math.max(60, Math.min(W - 60, spider.x + Math.cos(away) * 240));
         spider.targetY = Math.max(100, Math.min(H - 100, spider.y + Math.sin(away) * 240));
         spider.huntTimer = 90;
       } else {
-        // Охотится за местом касания!
         spider.targetX = tx;
         spider.targetY = ty;
         spider.huntTimer = 180;
@@ -87,8 +87,7 @@
         const t = i / count;
         const px = x1 + dx * t;
         const py = y1 + dy * t;
-        const ch = chars[i % chars.length];
-        ctx.fillText(ch, px, py);
+        ctx.fillText(chars[i % chars.length], px, py);
       }
     }
 
@@ -127,7 +126,6 @@
       spider.x += spider.vx;
       spider.y += spider.vy;
 
-      // Обновление 8 лапок (инверсная кинематика шага)
       const movingCount = legs.filter(l => l.stepProgress < 1).length;
       for (let i = 0; i < 8; i++) {
         const leg = legs[i];
@@ -157,11 +155,10 @@
     function draw() {
       ctx.clearRect(0, 0, W, H);
       const th = themes[themeIdx];
-      ctx.font = 'bold 11px monospace';
+      ctx.font = 'bold 12px monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
 
-      // Нить паутины при прыжке
       if (spider.webAnchor) {
         ctx.fillStyle = th.web;
         drawAsciiLine(spider.webAnchor.x, spider.webAnchor.y, spider.x, spider.y, ['.', ':', '|'], 9);
@@ -171,7 +168,6 @@
       ctx.shadowBlur = 8;
       ctx.fillStyle = th.main;
 
-      // Отрисовка 8 ASCII-лап с коленным суставом
       for (let i = 0; i < 8; i++) {
         const leg = legs[i];
         const midX = (spider.x + leg.footX) * 0.5;
@@ -185,7 +181,6 @@
         drawAsciiLine(kneeX, kneeY, leg.footX, leg.footY, ['+', '-', '.', '*'], 7);
       }
 
-      // ASCII-брюшко и головогрудь паука
       ctx.save();
       ctx.translate(spider.x, spider.y);
       ctx.rotate(spider.angle + Math.PI / 2);
