@@ -57,8 +57,7 @@
       );
       shadowPlane.position.z = 0;
       shadowPlane.receiveShadow = true;
-      scene.add(shadowPlane);
-      const themes = [
+      scene.add(shadowPlane); const themes = [
         { body: 0x1a1412, fur: 0x4a2e1b, eyes: 0xff1133 },
         { body: 0x0d0d12, fur: 0x1f2430, eyes: 0x00ff88 },
         { body: 0x2b1d14, fur: 0xc86428, eyes: 0xffaa00 }
@@ -142,35 +141,44 @@
       }
 
       let customPivot = null, mixer = null;
-      if (THREE.GLTFLoader) {
-        new THREE.GLTFLoader().load('spider.glb', (gltf) => {
-          spiderGroup.visible = false;
-          legs.forEach(l => { l.s1.visible = l.s2.visible = l.s3.visible = false; });
+      function applyCustomGltf(gltf) {
+        if (customPivot) scene.remove(customPivot);
+        spiderGroup.visible = false;
+        legs.forEach(l => { l.s1.visible = l.s2.visible = l.s3.visible = false; });
 
-          const model = gltf.scene;
-          model.updateMatrixWorld(true);
-          const box = new THREE.Box3().setFromObject(model);
-          const size = box.getSize(new THREE.Vector3());
-          const center = box.getCenter(new THREE.Vector3());
-          const maxDim = Math.max(size.x, size.y, size.z) || 1;
-          const s = 140 / maxDim;
+        const model = gltf.scene;
+        model.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(model);
+        const size = box.getSize(new THREE.Vector3());
+        const center = box.getCenter(new THREE.Vector3());
+        const maxDim = Math.max(size.x, size.y, size.z) || 1;
+        const s = 140 / maxDim;
 
-          model.scale.set(s, s, s);
-          model.position.set(-center.x * s, -center.y * s, -center.z * s);
-          model.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+        model.scale.set(s, s, s);
+        model.position.set(-center.x * s, -center.y * s, -center.z * s);
+        model.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
 
-          customPivot = new THREE.Group();
-          customPivot.add(model);
-          scene.add(customPivot);
+        customPivot = new THREE.Group();
+        customPivot.add(model);
+        scene.add(customPivot);
 
-          if (gltf.animations && gltf.animations.length > 0) {
-            mixer = new THREE.AnimationMixer(model);
-            mixer.clipAction(gltf.animations[0]).play();
-          }
-        }, undefined, () => {});
+        if (gltf.animations && gltf.animations.length > 0) {
+          mixer = new THREE.AnimationMixer(model);
+          mixer.clipAction(gltf.animations[0]).play();
+        }
       }
 
-      function clampX(v) { return Math.max(70, Math.min(W - 70, v)); }
+      window.loadBase64Glb = (b64) => {
+        if (!THREE.GLTFLoader) return;
+        const bin = atob(b64);
+        const arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        new THREE.GLTFLoader().parse(arr.buffer, '', (gltf) => applyCustomGltf(gltf));
+      };
+
+      if (THREE.GLTFLoader) {
+        new THREE.GLTFLoader().load('spider.glb', (gltf) => applyCustomGltf(gltf), undefined, () => {});
+      } function clampX(v) { return Math.max(70, Math.min(W - 70, v)); }
       function clampY(v) { return Math.max(115, Math.min(H - 135, v)); }
 
       window.onScreenTap = (tx, ty) => {
