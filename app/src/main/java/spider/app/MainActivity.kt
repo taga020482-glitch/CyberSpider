@@ -28,6 +28,14 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // Запрашиваем 120 Гц для окна приложения
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val maxMode = display?.supportedModes?.maxByOrNull { it.refreshRate }
+            if (maxMode != null) {
+                window.attributes = window.attributes.apply { preferredDisplayModeId = maxMode.modeId }
+            }
+        }
+
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -36,26 +44,26 @@ class MainActivity : AppCompatActivity() {
         }
 
         val title = TextView(this).apply {
-            text = "🕷️ ASCII Cyber Spider"
-            textSize = 22f
+            text = "ASCII Cyber Spider (120 FPS)"
+            textSize = 21f
             setTextColor(0xFF00FF88.toInt())
             setPadding(0, 0, 0, 36)
         }
 
         val btnStart = Button(this).apply {
-            text = "▶ Выпустить паука на экран"
+            text = "Выпустить паука на экран"
             textSize = 15f
             setOnClickListener { checkAndStart() }
         }
 
         val btnStop = Button(this).apply {
-            text = "⏹ Убрать с экрана"
+            text = "Убрать с экрана"
             textSize = 14f
             setOnClickListener { stopService(Intent(this@MainActivity, SpiderService::class.java)) }
         }
 
         val btnTheme = Button(this).apply {
-            text = "🎨 Сменить цвет (Зелёный / Белый / Красный)"
+            text = "Сменить цвет (Зелёный / Белый / Красный)"
             textSize = 13f
             setOnClickListener { SpiderService.instance?.nextTheme() }
         }
@@ -108,7 +116,7 @@ class SpiderService : Service() {
         startForeground(
             2,
             NotificationCompat.Builder(this, chId)
-                .setContentTitle("ASCII Паук активен")
+                .setContentTitle("ASCII Паук (120 FPS)")
                 .setSmallIcon(android.R.drawable.ic_menu_compass)
                 .build()
         )
@@ -121,7 +129,13 @@ class SpiderService : Service() {
             WindowManager.LayoutParams.TYPE_PHONE
         }
 
-        // Полноэкранный прозрачный слой, пропускающий все клики насквозь
+        // Выбираем максимальную частоту обновления экрана (120/144 Гц) для оверлея
+        var bestModeId = 0
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val maxMode = display?.supportedModes?.maxByOrNull { it.refreshRate }
+            if (maxMode != null) bestModeId = maxMode.modeId
+        }
+
         val webParams = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -130,7 +144,11 @@ class SpiderService : Service() {
                     WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        )
+        ).apply {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && bestModeId != 0) {
+                preferredDisplayModeId = bestModeId
+            }
+        }
 
         web = WebView(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
@@ -140,7 +158,6 @@ class SpiderService : Service() {
             loadUrl("file:///android_asset/index.html")
         }
 
-        // Крошечный невидимый датчик касаний для отслеживания тапов по экрану без блокировки кликов
         val sensorParams = WindowManager.LayoutParams(
             1, 1, flag,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
