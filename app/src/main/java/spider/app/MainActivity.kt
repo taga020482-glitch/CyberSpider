@@ -46,7 +46,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val title = TextView(this).apply {
-            text = "ASCII Cyber Spider (144 FPS)"
+            text = "3D Cyber Spider (144 FPS)"
             textSize = 21f
             setTextColor(0xFF00FF88.toInt())
             setPadding(0, 0, 0, 36)
@@ -65,7 +65,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val btnTheme = Button(this).apply {
-            text = "Сменить цвет (Зелёный / Белый / Красный)"
+            text = "Сменить окрас паука"
             textSize = 13f
             setOnClickListener { SpiderService.instance?.nextTheme() }
         }
@@ -112,13 +112,13 @@ class SpiderService : Service() {
         val chId = "spider_ch"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(chId, "ASCII Spider", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(chId, "3D Spider", NotificationManager.IMPORTANCE_LOW)
             )
         }
         startForeground(
             2,
             NotificationCompat.Builder(this, chId)
-                .setContentTitle("ASCII Паук (144 FPS)")
+                .setContentTitle("3D Паук активен")
                 .setSmallIcon(android.R.drawable.ic_menu_compass)
                 .build()
         )
@@ -152,7 +152,15 @@ class SpiderService : Service() {
         web = WebView(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
             setLayerType(View.LAYER_TYPE_HARDWARE, null)
-            settings.javaScriptEnabled = true
+            settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                allowFileAccess = true
+                @Suppress("DEPRECATION")
+                allowFileAccessFromFileURLs = true
+                @Suppress("DEPRECATION")
+                allowUniversalAccessFromFileURLs = true
+            }
             webViewClient = WebViewClient()
             loadUrl("file:///android_asset/index.html")
         }
