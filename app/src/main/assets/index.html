@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <style>
+    * { margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: transparent !important; }
+    canvas { display: block; width: 100%; height: 100%; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <script>
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+    let W = canvas.width = window.innerWidth;
+    let H = canvas.height = window.innerHeight;
+
+    window.addEventListener('resize', () => {
+      W = canvas.width = window.innerWidth;
+      H = canvas.height = window.innerHeight;
+    });
+
+    const themes = [
+      { main: '#00ff88', glow: 'rgba(0, 255, 136, 0.6)', web: 'rgba(0, 255, 136, 0.22)' },
+      { main: '#ffffff', glow: 'rgba(255, 255, 255, 0.65)', web: 'rgba(255, 255, 255, 0.22)' },
+      { main: '#ff2a55', glow: 'rgba(255, 42, 85, 0.65)', web: 'rgba(255, 42, 85, 0.22)' }
+    ];
+    let themeIdx = 0;
+    window.nextTheme = () => { themeIdx = (themeIdx + 1) % themes.length; };
+
+    const spider = {
+      x: W * 0.5,
+      y: H * 0.4,
+      vx: 0,
+      vy: 0,
+      angle: -Math.PI / 2,
+      targetX: W * 0.5,
+      targetY: H * 0.4,
+      huntTimer: 0,
+      idleTimer: 0,
+      webAnchor: null
+    };
+
+    const legs = [];
+    const legAngles = [-0.45, -0.95, -1.55, -2.15, 0.45, 0.95, 1.55, 2.15];
+    const legReach =;
+
+    for (let i = 0; i < 8; i++) {
+      const a = spider.angle + legAngles[i];
+      legs.push({
+        side: i < 4 ? -1 : 1,
+        baseAngle: legAngles[i],
+        reach: legReach[i],
+        footX: spider.x + Math.cos(a) * legReach[i],
+        footY: spider.y + Math.sin(a) * legReach[i],
+        stepStartX: 0, stepStartY: 0,
+        stepTargetX: 0, stepTargetY: 0,
+        stepProgress: 1
+      });
+    }
+
+    window.onScreenTap = (tx, ty) => {
+      const dist = Math.hypot(tx - spider.x, ty - spider.y);
+      if (dist < 70) {
+        // Если тапнули прямо по пауку — отпрыгивает в сторону на паутине!
+        spider.webAnchor = { x: spider.x, y: spider.y };
+        const away = Math.atan2(spider.y - ty, spider.x - tx);
+        spider.targetX = Math.max(60, Math.min(W - 60, spider.x + Math.cos(away) * 240));
+        spider.targetY = Math.max(100, Math.min(H - 100, spider.y + Math.sin(away) * 240));
+        spider.huntTimer = 90;
+      } else {
+        // Охотится за местом касания!
+        spider.targetX = tx;
+        spider.targetY = ty;
+        spider.huntTimer = 180;
+        if (Math.random() < 0.35) spider.webAnchor = { x: spider.x, y: spider.y };
+      }
+    };
+
+    function drawAsciiLine(x1, y1, x2, y2, chars, stepPx) {
+      const dx = x2 - x1, dy = y2 - y1;
+      const dist = Math.hypot(dx, dy);
+      const count = Math.max(1, Math.floor(dist / stepPx));
+      for (let i = 0; i <= count; i++) {
+        const t = i / count;
+        const px = x1 + dx * t;
+        const py = y1 + dy * t;
+        const ch = chars[i % chars.length];
+        ctx.fillText(ch, px, py);
+      }
+    }
+
+    function update() {
+      if (spider.huntTimer > 0) {
+        spider.huntTimer--;
+      } else {
+        spider.idleTimer--;
+        if (spider.idleTimer <= 0) {
+          spider.targetX = 60 + Math.random() * (W - 120);
+          spider.targetY = 120 + Math.random() * (H - 240);
+          spider.idleTimer = 120 + Math.random() * 180;
+          spider.webAnchor = null;
+        }
+      }
+
+      const dx = spider.targetX - spider.x;
+      const dy = spider.targetY - spider.y;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist > 8) {
+        const desiredAngle = Math.atan2(dy, dx);
+        let diff = desiredAngle - spider.angle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        spider.angle += diff * 0.12;
+
+        const speed = spider.huntTimer > 0 ? Math.min(dist * 0.08, 6.5) : Math.min(dist * 0.03, 2.2);
+        spider.vx = Math.cos(spider.angle) * speed;
+        spider.vy = Math.sin(spider.angle) * speed;
+      } else {
+        spider.vx *= 0.8;
+        spider.vy *= 0.8;
+      }
+
+      spider.x += spider.vx;
+      spider.y += spider.vy;
+
+      // Обновление 8 лапок (инверсная кинематика шага)
+      const movingCount = legs.filter(l => l.stepProgress < 1).length;
+      for (let i = 0; i < 8; i++) {
+        const leg = legs[i];
+        const idealAngle = spider.angle + leg.baseAngle;
+        const idealX = spider.x + Math.cos(idealAngle) * leg.reach + spider.vx * 5;
+        const idealY = spider.y + Math.sin(idealAngle) * leg.reach + spider.vy * 5;
+
+        if (leg.stepProgress < 1) {
+          leg.stepProgress = Math.min(1, leg.stepProgress + 0.18);
+          const ease = 1 - Math.pow(1 - leg.stepProgress, 3);
+          leg.footX = leg.stepStartX + (leg.stepTargetX - leg.stepStartX) * ease;
+          leg.footY = leg.stepStartY + (leg.stepTargetY - leg.stepStartY) * ease;
+        } else {
+          const footDist = Math.hypot(idealX - leg.footX, idealY - leg.footY);
+          const neighborBusy = legs[(i + 1) % 8].stepProgress < 0.6 || legs[(i + 7) % 8].stepProgress < 0.6;
+          if (footDist > 26 && movingCount < 3 && !neighborBusy) {
+            leg.stepStartX = leg.footX;
+            leg.stepStartY = leg.footY;
+            leg.stepTargetX = idealX;
+            leg.stepTargetY = idealY;
+            leg.stepProgress = 0;
+          }
+        }
+      }
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, W, H);
+      const th = themes[themeIdx];
+      ctx.font = 'bold 11px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      // Нить паутины при прыжке
+      if (spider.webAnchor) {
+        ctx.fillStyle = th.web;
+        drawAsciiLine(spider.webAnchor.x, spider.webAnchor.y, spider.x, spider.y, ['.', ':', '|'], 9);
+      }
+
+      ctx.shadowColor = th.glow;
+      ctx.shadowBlur = 8;
+      ctx.fillStyle = th.main;
+
+      // Отрисовка 8 ASCII-лап с коленным суставом
+      for (let i = 0; i < 8; i++) {
+        const leg = legs[i];
+        const midX = (spider.x + leg.footX) * 0.5;
+        const midY = (spider.y + leg.footY) * 0.5;
+        const perpAngle = Math.atan2(leg.footY - spider.y, leg.footX - spider.x) + (leg.side * Math.PI * 0.45);
+        const lift = leg.stepProgress < 1 ? Math.sin(leg.stepProgress * Math.PI) * 14 : 0;
+        const kneeX = midX + Math.cos(perpAngle) * 16;
+        const kneeY = midY + Math.sin(perpAngle) * 16 - lift;
+
+        drawAsciiLine(spider.x, spider.y, kneeX, kneeY, ['#', '=', '+'], 7);
+        drawAsciiLine(kneeX, kneeY, leg.footX, leg.footY, ['+', '-', '.', '*'], 7);
+      }
+
+      // ASCII-брюшко и головогрудь паука
+      ctx.save();
+      ctx.translate(spider.x, spider.y);
+      ctx.rotate(spider.angle + Math.PI / 2);
+
+      const bodyAscii = [
+        { y: -14, txt: '/o\\' },
+        { y: -6,  txt: '[#]' },
+        { y: 4,   txt: '(@@@)' },
+        { y: 13,  txt: '{###}' },
+        { y: 21,  txt: '\\v/' }
+      ];
+      bodyAscii.forEach(row => ctx.fillText(row.txt, 0, row.y));
+      ctx.restore();
+      ctx.shadowBlur = 0;
+    }
+
+    function loop() {
+      update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+    loop();
+  </script>
+</body>
+</html>
