@@ -8,230 +8,296 @@
     html, body { width: 100%; height: 100%; overflow: hidden; background: transparent !important; }
     canvas { display: block; width: 100%; height: 100%; }
   </style>
+  <script>
+    const cdn = atob('aHR0cHM6Ly9jZG4uanNkZWxpdnIubmV0L25wbS8=');
+    const im = document.createElement('script');
+    im.type = 'importmap';
+    im.textContent = JSON.stringify({
+      imports: {
+        'three': cdn + 'three@0.167.0/build/three.module.js',
+        'three/addons/': cdn + 'three@0.167.0/examples/jsm/'
+      }
+    });
+    document.head.appendChild(im);
+  </script>
 </head>
 <body>
-  <canvas id="c"></canvas>
-  <script>
-    const canvas = document.getElementById('c');
-    const ctx = canvas.getContext('2d');
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    let W = window.innerWidth;
-    let H = window.innerHeight;
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-    function resize() {
-      W = window.innerWidth;
-      H = window.innerHeight;
-      canvas.width = W * dpr;
-      canvas.height = H * dpr;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    }
-    resize();
-    window.addEventListener('resize', resize);
+    let W = window.innerWidth, H = window.innerHeight;
+    const scene = new THREE.Scene();
 
+    const camera = new THREE.OrthographicCamera(0, W, 0, H, -500, 500);
+    camera.position.z = 200;
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    renderer.setClearColor(0x000000, 0);
+    renderer.setSize(W, H);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.25;
+    document.body.appendChild(renderer.domElement);
+
+    window.addEventListener('resize', () => {
+      W = window.innerWidth; H = window.innerHeight;
+      camera.right = W; camera.bottom = H;
+      camera.updateProjectionMatrix();
+      renderer.setSize(W, H);
+    });
+
+    const hemiLight = new THREE.HemisphereLight(0xfff5e8, 0x222233, 1.4);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xffffff, 2.4);
+    dirLight.position.set(140, -180, 320);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 1024;
+    dirLight.shadow.mapSize.height = 1024;
+    dirLight.shadow.camera.left = -W;
+    dirLight.shadow.camera.right = W;
+    dirLight.shadow.camera.top = H;
+    dirLight.shadow.camera.bottom = -H;
+    dirLight.shadow.radius = 4;
+    scene.add(dirLight);
+
+    const shadowPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(4000, 4000),
+      new THREE.ShadowMaterial({ opacity: 0.42 })
+    );
+    shadowPlane.position.z = 0;
+    shadowPlane.receiveShadow = true;
+    scene.add(shadowPlane);
     const themes = [
-      { main: '#00ff88', glow: 'rgba(0, 255, 136, 0.7)', web: 'rgba(0, 255, 136, 0.25)' },
-      { main: '#ffffff', glow: 'rgba(255, 255, 255, 0.75)', web: 'rgba(255, 255, 255, 0.25)' },
-      { main: '#ff2a55', glow: 'rgba(255, 42, 85, 0.75)', web: 'rgba(255, 42, 85, 0.25)' }
+      { body: 0x1a1412, fur: 0x4a2e1b, eyes: 0xff1133 },
+      { body: 0x0d0d12, fur: 0x1f2430, eyes: 0x00ff88 },
+      { body: 0x2b1d14, fur: 0xc86428, eyes: 0xffaa00 }
     ];
     let themeIdx = 0;
-    window.nextTheme = () => { themeIdx = (themeIdx + 1) % themes.length; };
 
-    const spider = {
-      x: W * 0.5,
-      y: H * 0.45,
-      vx: 0,
-      vy: 0,
-      angle: -Math.PI / 2,
-      targetX: W * 0.5,
-      targetY: H * 0.45,
-      huntTimer: 0,
-      idleTimer: 1.0,
-      webAnchor: null
+    const spiderGroup = new THREE.Group();
+    spiderGroup.position.z = 16;
+    scene.add(spiderGroup);
+
+    const bodyMat = new THREE.MeshStandardMaterial({ color: themes[0].body, roughness: 0.35, metalness: 0.15 });
+    const furMat = new THREE.MeshStandardMaterial({ color: themes[0].fur, roughness: 0.85, metalness: 0.05 });
+    const eyeMat = new THREE.MeshStandardMaterial({ color: themes[0].eyes, emissive: themes[0].eyes, emissiveIntensity: 1.5, roughness: 0.1 });
+
+    window.nextTheme = () => {
+      themeIdx = (themeIdx + 1) % themes.length;
+      bodyMat.color.setHex(themes[themeIdx].body);
+      furMat.color.setHex(themes[themeIdx].fur);
+      eyeMat.color.setHex(themes[themeIdx].eyes);
+      eyeMat.emissive.setHex(themes[themeIdx].eyes);
     };
 
+    const thorax = new THREE.Mesh(new THREE.SphereGeometry(14, 24, 24), bodyMat);
+    thorax.scale.set(0.95, 1.25, 0.7);
+    thorax.castShadow = true;
+    spiderGroup.add(thorax);
+
+    const abdomen = new THREE.Mesh(new THREE.SphereGeometry(20, 28, 28), furMat);
+    abdomen.position.set(0, 26, 3);
+    abdomen.scale.set(0.92, 1.35, 0.82);
+    abdomen.castShadow = true;
+    spiderGroup.add(abdomen);
+
+    [-4.5, 4.5].forEach(x => {
+      const fang = new THREE.Mesh(new THREE.ConeGeometry(3.2, 11, 12), bodyMat);
+      fang.position.set(x, -16, -2);
+      fang.rotation.x = Math.PI * 0.85;
+      fang.castShadow = true;
+      spiderGroup.add(fang);
+    });
+    [-5, -2, 2, 5].forEach((x, idx) => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(idx === 1 || idx === 2 ? 1.8 : 1.2, 10, 10), eyeMat);
+      eye.position.set(x, -14.5, 5.5);
+      spiderGroup.add(eye);
+    });
+
+    const legAngles = [-0.42, -0.92, -1.52, -2.12, 0.42, 0.92, 1.52, 2.12];
+    const legReach =;
     const legs = [];
-    const legAngles = [-0.45, -0.95, -1.55, -2.15, 0.45, 0.95, 1.55, 2.15];
-    const legReach = new Array(8).fill(48);
-    legReach[0] = 54; legReach[4] = 54;
-    legReach[3] = 52; legReach[7] = 52;
+
+    function makeSeg(r1, r2, mat) {
+      const geo = new THREE.CylinderGeometry(r1, r2, 1, 10);
+      geo.translate(0, 0.5, 0);
+      geo.rotateX(Math.PI / 2);
+      const m = new THREE.Mesh(geo, mat);
+      m.castShadow = true;
+      scene.add(m);
+      return m;
+    }
+
+    const state = {
+      x: W * 0.5, y: H * 0.45, vx: 0, vy: 0,
+      angle: -Math.PI / 2, targetX: W * 0.5, targetY: H * 0.45,
+      huntTimer: 0, idleTimer: 1.0
+    };
 
     for (let i = 0; i < 8; i++) {
-      const a = spider.angle + legAngles[i];
+      const a = state.angle + legAngles[i];
       legs.push({
         side: i < 4 ? -1 : 1,
         baseAngle: legAngles[i],
         reach: legReach[i],
-        footX: spider.x + Math.cos(a) * legReach[i],
-        footY: spider.y + Math.sin(a) * legReach[i],
-        stepStartX: 0, stepStartY: 0,
-        stepTargetX: 0, stepTargetY: 0,
-        stepProgress: 1
+        footX: state.x + Math.cos(a) * legReach[i],
+        footY: state.y + Math.sin(a) * legReach[i],
+        footZ: 1,
+        stepStartX: 0, stepStartY: 0, stepTargetX: 0, stepTargetY: 0, stepProgress: 1,
+        s1: makeSeg(2.8, 2.2, furMat),
+        s2: makeSeg(2.1, 1.5, furMat),
+        s3: makeSeg(1.4, 0.6, bodyMat)
       });
     }
 
-    function clampX(val) { return Math.max(65, Math.min(W - 65, val)); }
-    function clampY(val) { return Math.max(110, Math.min(H - 130, val)); }
+    let customPivot = null, mixer = null;
+    new GLTFLoader().load('spider.glb', (gltf) => {
+      spiderGroup.visible = false;
+      legs.forEach(l => { l.s1.visible = l.s2.visible = l.s3.visible = false; });
+
+      const model = gltf.scene;
+      model.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(model);
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.y, size.z) || 1;
+      const s = 140 / maxDim;
+
+      model.scale.set(s, s, s);
+      model.position.set(-center.x * s, -center.y * s, -center.z * s);
+      model.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+
+      customPivot = new THREE.Group();
+      customPivot.add(model);
+      scene.add(customPivot);
+
+      if (gltf.animations && gltf.animations.length > 0) {
+        mixer = new THREE.AnimationMixer(model);
+        mixer.clipAction(gltf.animations[0]).play();
+      }
+    }, undefined, () => {});
+
+    function clampX(v) { return Math.max(70, Math.min(W - 70, v)); }
+    function clampY(v) { return Math.max(115, Math.min(H - 135, v)); }
 
     window.onScreenTap = (tx, ty) => {
       if (tx <= 5 && ty <= 5) return;
-      const safeX = clampX(tx);
-      const safeY = clampY(ty);
-      const dist = Math.hypot(safeX - spider.x, safeY - spider.y);
-
+      const sx = clampX(tx), sy = clampY(ty);
+      const dist = Math.hypot(sx - state.x, sy - state.y);
       if (dist < 65) {
-        spider.webAnchor = { x: spider.x, y: spider.y };
-        const away = Math.atan2(spider.y - safeY, spider.x - safeX) + (Math.random() - 0.5);
-        spider.targetX = clampX(spider.x + Math.cos(away) * 220);
-        spider.targetY = clampY(spider.y + Math.sin(away) * 220);
-        spider.huntTimer = 1.5;
+        const away = Math.atan2(state.y - sy, state.x - sx) + (Math.random() - 0.5);
+        state.targetX = clampX(state.x + Math.cos(away) * 230);
+        state.targetY = clampY(state.y + Math.sin(away) * 230);
+        state.huntTimer = 1.6;
       } else {
-        const approachAngle = Math.atan2(safeY - spider.y, safeX - spider.x);
-        spider.targetX = clampX(safeX - Math.cos(approachAngle) * 35);
-        spider.targetY = clampY(safeY - Math.sin(approachAngle) * 35);
-        spider.huntTimer = 2.3;
-        if (Math.random() < 0.3) spider.webAnchor = { x: spider.x, y: spider.y };
+        const app = Math.atan2(sy - state.y, sx - state.x);
+        state.targetX = clampX(sx - Math.cos(app) * 38);
+        state.targetY = clampY(sy - Math.sin(app) * 38);
+        state.huntTimer = 2.4;
       }
     };
 
-    function drawAsciiLine(x1, y1, x2, y2, chars, stepPx) {
-      const dx = x2 - x1, dy = y2 - y1;
-      const dist = Math.hypot(dx, dy);
-      const count = Math.max(1, Math.min(12, Math.floor(dist / stepPx)));
-      for (let i = 0; i <= count; i++) {
-        const t = i / count;
-        ctx.fillText(chars[i % chars.length], x1 + dx * t, y1 + dy * t);
-      }
-    }
-
-    function update(dt) {
-      // Нормализуем шаг под 60 базовых единиц в секунду, но рендерим на всех 120+ FPS
-      const scale = dt * 60;
-
-      if (spider.huntTimer > 0) {
-        spider.huntTimer -= dt;
-      } else {
-        spider.idleTimer -= dt;
-        if (spider.idleTimer <= 0) {
-          spider.targetX = clampX(70 + Math.random() * (W - 140));
-          spider.targetY = clampY(120 + Math.random() * (H - 250));
-          spider.idleTimer = 1.8 + Math.random() * 2.5;
-          spider.webAnchor = null;
-        }
-      }
-
-      const dx = spider.targetX - spider.x;
-      const dy = spider.targetY - spider.y;
-      const dist = Math.hypot(dx, dy);
-
-      if (dist > 14) {
-        const desiredAngle = Math.atan2(dy, dx);
-        let diff = desiredAngle - spider.angle;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        spider.angle += diff * Math.min(1, 0.14 * scale);
-
-        const speed = spider.huntTimer > 0 ? Math.min(dist * 0.08, 6.0) : Math.min(dist * 0.035, 2.4);
-        spider.vx = Math.cos(spider.angle) * speed;
-        spider.vy = Math.sin(spider.angle) * speed;
-      } else {
-        spider.vx *= Math.pow(0.7, scale);
-        spider.vy *= Math.pow(0.7, scale);
-        if (Math.hypot(spider.vx, spider.vy) < 0.1) {
-          spider.vx = 0;
-          spider.vy = 0;
-        }
-      }
-
-      spider.x = clampX(spider.x + spider.vx * scale);
-      spider.y = clampY(spider.y + spider.vy * scale);
-
-      const movingCount = legs.filter(l => l.stepProgress < 1).length;
-      for (let i = 0; i < 8; i++) {
-        const leg = legs[i];
-        const idealAngle = spider.angle + leg.baseAngle;
-        const idealX = spider.x + Math.cos(idealAngle) * leg.reach + spider.vx * 4;
-        const idealY = spider.y + Math.sin(idealAngle) * leg.reach + spider.vy * 4;
-
-        const maxStretch = leg.reach * 1.45;
-        if (Math.hypot(leg.footX - spider.x, leg.footY - spider.y) > maxStretch) {
-          leg.footX = idealX;
-          leg.footY = idealY;
-          leg.stepProgress = 1;
-        }
-
-        if (leg.stepProgress < 1) {
-          leg.stepProgress = Math.min(1, leg.stepProgress + 0.22 * scale);
-          const ease = 1 - Math.pow(1 - leg.stepProgress, 3);
-          leg.footX = leg.stepStartX + (leg.stepTargetX - leg.stepStartX) * ease;
-          leg.footY = leg.stepStartY + (leg.stepTargetY - leg.stepStartY) * ease;
-        } else {
-          const footDist = Math.hypot(idealX - leg.footX, idealY - leg.footY);
-          const neighborBusy = legs[(i + 1) % 8].stepProgress < 0.55 || legs[(i + 7) % 8].stepProgress < 0.55;
-          if (footDist > 22 && movingCount < 3 && !neighborBusy) {
-            leg.stepStartX = leg.footX;
-            leg.stepStartY = leg.footY;
-            leg.stepTargetX = idealX;
-            leg.stepTargetY = idealY;
-            leg.stepProgress = 0;
-          }
-        }
-      }
-    }
-
-    function draw() {
-      ctx.clearRect(0, 0, W, H);
-      const th = themes[themeIdx];
-      ctx.font = 'bold 12px monospace';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-
-      if (spider.webAnchor) {
-        ctx.fillStyle = th.web;
-        drawAsciiLine(spider.webAnchor.x, spider.webAnchor.y, spider.x, spider.y, ['.', ':', '|'], 9);
-      }
-
-      ctx.shadowColor = th.glow;
-      ctx.shadowBlur = 8;
-      ctx.fillStyle = th.main;
-
-      for (let i = 0; i < 8; i++) {
-        const leg = legs[i];
-        const midX = (spider.x + leg.footX) * 0.5;
-        const midY = (spider.y + leg.footY) * 0.5;
-        const perpAngle = Math.atan2(leg.footY - spider.y, leg.footX - spider.x) + (leg.side * Math.PI * 0.45);
-        const lift = leg.stepProgress < 1 ? Math.sin(leg.stepProgress * Math.PI) * 14 : 0;
-        const kneeX = midX + Math.cos(perpAngle) * 15;
-        const kneeY = midY + Math.sin(perpAngle) * 15 - lift;
-
-        drawAsciiLine(spider.x, spider.y, kneeX, kneeY, ['#', '=', '+'], 7);
-        drawAsciiLine(kneeX, kneeY, leg.footX, leg.footY, ['+', '-', '.', '*'], 7);
-      }
-
-      ctx.save();
-      ctx.translate(spider.x, spider.y);
-      ctx.rotate(spider.angle + Math.PI / 2);
-
-      const bodyAscii = [
-        { y: -14, txt: '/o\\' },
-        { y: -6,  txt: '[#]' },
-        { y: 4,   txt: '(@@@)' },
-        { y: 13,  txt: '{###}' },
-        { y: 21,  txt: '\\v/' }
-      ];
-      bodyAscii.forEach(row => ctx.fillText(row.txt, 0, row.y));
-      ctx.restore();
-      ctx.shadowBlur = 0;
+    function orientSeg(mesh, p1, p2) {
+      mesh.position.copy(p1);
+      mesh.lookAt(p2);
+      mesh.scale.z = Math.max(0.1, p1.distanceTo(p2));
     }
 
     let lastTime = performance.now();
-    function loop(now) {
+    function animate(now) {
+      requestAnimationFrame(animate);
       const dt = Math.min((now - lastTime) / 1000, 0.05);
       lastTime = now;
-      update(dt);
-      draw();
-      requestAnimationFrame(loop);
+      const scale = dt * 60;
+
+      if (state.huntTimer > 0) state.huntTimer -= dt;
+      else {
+        state.idleTimer -= dt;
+        if (state.idleTimer <= 0) {
+          state.targetX = clampX(80 + Math.random() * (W - 160));
+          state.targetY = clampY(130 + Math.random() * (H - 260));
+          state.idleTimer = 1.8 + Math.random() * 2.4;
+        }
+      }
+
+      const dx = state.targetX - state.x, dy = state.targetY - state.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 14) {
+        const des = Math.atan2(dy, dx);
+        let diff = des - state.angle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        state.angle += diff * Math.min(1, 0.14 * scale);
+        const spd = state.huntTimer > 0 ? Math.min(dist * 0.085, 6.5) : Math.min(dist * 0.035, 2.5);
+        state.vx = Math.cos(state.angle) * spd;
+        state.vy = Math.sin(state.angle) * spd;
+      } else {
+        state.vx *= Math.pow(0.7, scale);
+        state.vy *= Math.pow(0.7, scale);
+      }
+
+      state.x = clampX(state.x + state.vx * scale);
+      state.y = clampY(state.y + state.vy * scale);
+
+      const moveSpd = Math.hypot(state.vx, state.vy);
+      if (customPivot) {
+        const bob = Math.sin(now * 0.025) * (moveSpd * 0.6);
+        customPivot.position.set(state.x, state.y, 18 + Math.abs(bob));
+        customPivot.rotation.set(Math.PI / 2, 0, -(state.angle + Math.PI / 2));
+        customPivot.rotation.y = Math.sin(now * 0.02) * (moveSpd * 0.025);
+        if (mixer) mixer.update(dt * (moveSpd * 0.6 + 0.3));
+      } else {
+        const bob = Math.sin(now * 0.015) * (moveSpd * 0.4 + 0.5);
+        spiderGroup.position.set(state.x, state.y, 17 + bob);
+        spiderGroup.rotation.z = state.angle + Math.PI / 2;
+        abdomen.rotation.x = Math.sin(now * 0.008) * 0.06;
+
+        const movingCount = legs.filter(l => l.stepProgress < 1).length;
+        for (let i = 0; i < 8; i++) {
+          const leg = legs[i];
+          const ia = state.angle + leg.baseAngle;
+          const ix = state.x + Math.cos(ia) * leg.reach + state.vx * 4;
+          const iy = state.y + Math.sin(ia) * leg.reach + state.vy * 4;
+
+          if (Math.hypot(leg.footX - state.x, leg.footY - state.y) > leg.reach * 1.45) {
+            leg.footX = ix; leg.footY = iy; leg.stepProgress = 1;
+          }
+
+          if (leg.stepProgress < 1) {
+            leg.stepProgress = Math.min(1, leg.stepProgress + 0.23 * scale);
+            const ease = 1 - Math.pow(1 - leg.stepProgress, 3);
+            leg.footX = leg.stepStartX + (leg.stepTargetX - leg.stepStartX) * ease;
+            leg.footY = leg.stepStartY + (leg.stepTargetY - leg.stepStartY) * ease;
+            leg.footZ = 1 + Math.sin(leg.stepProgress * Math.PI) * 16;
+          } else {
+            leg.footZ = 1;
+            const neighborBusy = legs[(i + 1) % 8].stepProgress < 0.55 || legs[(i + 7) % 8].stepProgress < 0.55;
+            if (Math.hypot(ix - leg.footX, iy - leg.footY) > 22 && movingCount < 3 && !neighborBusy) {
+              leg.stepStartX = leg.footX; leg.stepStartY = leg.footY;
+              leg.stepTargetX = ix; leg.stepTargetY = iy; leg.stepProgress = 0;
+            }
+          }
+
+          const hipAngle = state.angle + (leg.side * Math.PI * 0.5) + (i % 4 - 1.5) * 0.25;
+          const hip = new THREE.Vector3(state.x + Math.cos(hipAngle) * 10, state.y + Math.sin(hipAngle) * 10, 16 + bob);
+          const foot = new THREE.Vector3(leg.footX, leg.footY, leg.footZ);
+          const knee = hip.clone().lerp(foot, 0.42);
+          knee.z += 24;
+          const ankle = hip.clone().lerp(foot, 0.78);
+          ankle.z += 11;
+
+          orientSeg(leg.s1, hip, knee);
+          orientSeg(leg.s2, knee, ankle);
+          orientSeg(leg.s3, ankle, foot);
+        }
+      }
+      renderer.render(scene, camera);
     }
-    requestAnimationFrame(loop);
+    requestAnimationFrame(animate);
   </script>
 </body>
 </html>
